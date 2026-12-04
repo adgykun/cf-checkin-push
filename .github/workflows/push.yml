@@ -36,6 +36,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # notify-daily.sh 查今天的失败 run 需要
 
 concurrency:
   group: cf-checkin-push
@@ -85,9 +86,10 @@ jobs:
         continue-on-error: true
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           BODY="仓库：${{ github.repository }}
           流程：${{ github.workflow }}
           时间：$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')
           日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          bash notify.sh "❌ 签到推送任务本身失败" "$BODY"
+          bash notify-daily.sh "❌ 签到推送任务本身失败" "$BODY"
