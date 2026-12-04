@@ -159,6 +159,25 @@ curl -X PUT https://api.cron-job.org/jobs \
 
 另外：**用 PowerShell 的 curl 发飞书会返回 9499**，同样的 JSON 用 Python urllib 或 Node fetch 就正常。是 PowerShell 的编码问题，不是 webhook 失效。
 
+## 失败通知
+
+工作流失败时自动推飞书。
+
+**这个仓库有点特殊**：它本身的工作就是发通知。但如果它自己挂了（KV 读不到、
+webhook 失效、脚本报错），就没人告诉你了。所以它自己的失败也要单独通报一次。
+
+实现是根目录的 `notify.sh`，在 workflow 的 `if: failure()` 步骤里调用。
+
+**两个坑**：
+
+- **飞书失败时也返回 HTTP 200**，真正要看响应体里的 `code` 字段。
+  `{"code":0}` 是成功，`{"code":9499}` 是失败。只判断 HTTP 状态码会把失败当成功。
+- **JSON 转义不能依赖 python3**。最初用 `python3 -c 'json.dumps(...)'`，
+  本地 Git bash 没有它，转义直接失败，飞书回 9499 Bad Request。
+  现在改成纯 bash 字符串替换，零依赖。
+
+通知失败不影响主任务 —— `notify.sh` 退出码永远是 0。
+
 ## 出问题怎么查
 
 **收不到通知**：先确认是不是真的没有异常（`claimed` 状态不推）。手动触发 `&all=1` 看看能不能收到。
