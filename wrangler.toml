@@ -1,0 +1,39 @@
+﻿# ==============================================================
+# ⚠️ 本 Worker 已迁到 GitHub Actions，Cloudflare 上已删除。
+#    cron 由 cron-job.org 外部触发 workflow_dispatch。
+#    本文件保留仅供需要时回滚到 Cloudflare 部署。
+# ==============================================================
+
+name = "cf-checkin-push"
+main = "index.js"
+compatibility_date = "2026-11-14"
+
+# ---------------------------------------------------------------
+# 把签到台的运行结果推到飞书
+#
+# 读 CHECKIN_KV 里的 v1:run:* 日志，游标存在 PUSH_KV。
+# 独立 Worker 的原因：checkin 每 6 小时被上游整文件覆盖，推送写进去会被冲掉。
+# ---------------------------------------------------------------
+[[kv_namespaces]]
+binding = "CHECKIN_KV"
+id = "REPLACE_WITH_YOUR_KV_ID"
+
+[[kv_namespaces]]
+binding = "PUSH_KV"
+id = "REPLACE_WITH_YOUR_KV_ID"
+
+[triggers]
+crons = ["7,37 * * * *"]
+
+# ---------------------------------------------------------------
+# secret：
+#   FEISHU_WEBHOOK  飞书自定义机器人 webhook
+#   PUSH_KEY        手动触发口令（GET /?key=xxx）
+#
+# 手动用法：
+#   GET /?key=xxx          只推异常
+#   GET /?key=xxx&all=1    推全部
+#   GET /?key=xxx&test=1   发一条测试消息
+# ---------------------------------------------------------------
+[vars]
+# PUSH_KEY = ""    # 用 secret 注入

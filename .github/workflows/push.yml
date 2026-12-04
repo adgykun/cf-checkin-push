@@ -1,0 +1,78 @@
+name: push
+
+# ===============================================================
+# 签到结果推送
+#
+# 读 checkin 写进 KV 的签到日志，挑出异常项推到飞书。
+# 正常情况下静默，只有出错才通知 —— 不然一天二十几条太吵。
+#
+# ⚠️ 需要外部触发
+#    你要求「异常及时通知」，而 GitHub 自带 cron 延迟 5-8 小时，
+#    那就变成随机通知了。实际靠 cron-job.org 每 30 分钟调 dispatch。
+#
+# 需要的 Secrets：
+#   CF_API_TOKEN     Cloudflare API Token（KV Storage:Edit）
+#   CF_ACCOUNT_ID    账号 ID
+#   CHECKIN_KV_ID    签到日志所在 KV 的 id
+#   PUSH_KV_ID       推送游标所在 KV 的 id
+#   FEISHU_WEBHOOK   飞书机器人 webhook
+#   PUSH_KEY         手动触发口令（可选）
+# ===============================================================
+
+on:
+  # 兜底
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      all:
+        description: '推送全部结果（含正常）'
+        required: false
+        default: '0'
+      test:
+        description: '只发一条测试消息'
+        required: false
+        default: '0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cf-checkin-push
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 执行推送
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CHECKIN_KV_ID: ${{ secrets.CHECKIN_KV_ID }}
+          PUSH_KV_ID: ${{ secrets.PUSH_KV_ID }}
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          PUSH_KEY: ${{ secrets.PUSH_KEY }}
+        run: node run.mjs
+
+      - name: 心跳上报
+        if: always()
+        continue-on-error: true
+        run: |
+          URL="${{ secrets.HEALTHCHECKS_URL }}"
+          [ -z "$URL" ] && exit 0
+          if [ "${{ job.status }}" = "success" ]; then
+            curl -fsS -m 10 "$URL" || true
+          else
+            curl -fsS -m 10 "$URL/fail" || true
+          fi
