@@ -76,3 +76,18 @@ jobs:
           else
             curl -fsS -m 10 "$URL/fail" || true
           fi
+
+      # 这个工作流本身就是负责发通知的，但如果它自己挂了
+      # （KV 读不到、webhook 失效、脚本报错），就没人告诉你了。
+      # 所以它自己的失败也要单独通报。
+      - name: 失败通知
+        if: failure()
+        continue-on-error: true
+        env:
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+        run: |
+          BODY="仓库：${{ github.repository }}
+          流程：${{ github.workflow }}
+          时间：$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')
+          日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          bash notify.sh "❌ 签到推送任务本身失败" "$BODY"
